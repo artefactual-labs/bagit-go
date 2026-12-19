@@ -1,0 +1,29 @@
+name: Interoperability report
+description: Describe a bag or profile that other tools handle differently.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please send suspected vulnerabilities privately to `security@artefactual.com`.
+        Use synthetic examples without sensitive paths, metadata, or credentials.
+  - type: input
+    id: tools
+    attributes:
+      label: Which tools and versions did you compare?
+      description: Include the library revision and the producer and reader if known.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Which bag or profile triggers the difference?
+      description: Include the BagIt version, relevant tag lines, and the exact spelling of paths.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What did each tool do?
+      description: Include commands or Go options, the result you expected, and any relevant specification section.
+    validations:
+      required: true

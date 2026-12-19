@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a problem creating, reading, verifying, or updating a bag or profile.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please send suspected vulnerabilities privately to `security@artefactual.com`.
+        Use synthetic data and remove sensitive paths and metadata.
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the library revision, Go version, operating system, and BagIt version.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce this?
+      description: A small Go example, the options you passed, and the relevant bag or profile files help.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What happened and what did you expect?
+      description: Include the exact error or verification finding if available.
+    validations:
+      required: true
