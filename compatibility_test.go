@@ -78,7 +78,8 @@ func runBagitPython(t *testing.T, python, script, path string) {
 	}
 }
 
-func TestManifestPathsWithSpaces(t *testing.T) {
+func TestTransferWithoutOxum(t *testing.T) {
+	// Transfer bundlers use the manifest paths after checking completeness.
 	// Splitting on every space would collapse both entries to the same name.
 	const first = "data/objects/Landing zone.jpg"
 	const second = "data/objects/Landing strip.jpg"
@@ -87,18 +88,24 @@ func TestManifestPathsWithSpaces(t *testing.T) {
 			digest := sha256.Sum256([]byte("image"))
 			files := fstest.MapFS{
 				"bagit.txt":           {Data: []byte(strings.Replace(declaration, "1.0", version, 1))},
+				"bag-info.txt":        {Data: []byte("Bagging-Date: 2013-03-27\n")},
 				"manifest-sha256.txt": {Data: fmt.Appendf(nil, "%x  %s\n%x  %s\n", digest, first, digest, second)},
 				first:                 {Data: []byte("image")},
 				second:                {Data: []byte("image")},
 			}
 			bag, err := bagit.Open(files)
 			assert.NilError(t, err)
+			assert.NilError(t, bag.CheckCompleteness(t.Context()))
+			assert.NilError(t, bag.Verify(t.Context()))
 			manifests, err := bag.Manifests(t.Context())
 			assert.NilError(t, err)
 			assert.Equal(t, len(manifests), 1)
 			assert.Equal(t, len(manifests[0].Entries), 2)
 			assert.Equal(t, manifests[0].Entries[0].Path, first)
 			assert.Equal(t, manifests[0].Entries[1].Path, second)
+
+			delete(files, second)
+			assert.ErrorIs(t, bag.CheckCompleteness(t.Context()), bagit.ErrInvalidBag)
 		})
 	}
 }
@@ -200,6 +207,10 @@ func TestBagIt10ReaderPolicies(t *testing.T) {
 		{
 			name: "malformed manifest line", python: true,
 			overrides: map[string]string{manifest: "malformed\n" + entry},
+		},
+		{
+			name: "manifest truncated after final checksum", python: true,
+			overrides: map[string]string{manifest: entry + fmt.Sprintf("%x", digest)},
 		},
 	}
 

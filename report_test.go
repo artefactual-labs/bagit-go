@@ -92,6 +92,35 @@ func TestVerifyWithReport(t *testing.T) {
 	}
 }
 
+func TestIncompleteTransferReport(t *testing.T) {
+	// A staged transfer can have a stale manifest and Oxum. Report both
+	// sides of the inventory difference even when the totals already fail.
+	var manifest strings.Builder
+	sum := sha256.Sum256(nil)
+	for i := range 1000 {
+		fmt.Fprintf(&manifest, "%x  data/missing-%04d\n", sum, i)
+	}
+	bag, err := bagit.Open(fstest.MapFS{
+		"bagit.txt":           {Data: []byte(declaration)},
+		"bag-info.txt":        {Data: []byte("Payload-Oxum: 0.1000\n")},
+		"manifest-sha256.txt": {Data: []byte(manifest.String())},
+		"data/a file.txt":     {Data: []byte("good")},
+		"data/.DS_Store":      {},
+	})
+	assert.NilError(t, err)
+	report, err := bag.VerifyWithReport(t.Context(), bagit.ReportOptions{CompletenessOnly: true, MaxExamples: 10})
+	assert.NilError(t, err)
+	assert.Assert(t, !report.OK())
+	assert.DeepEqual(t, report.Oxum, &bagit.OxumMismatch{
+		Expected: bagit.PayloadOxum{Files: 1000},
+		Actual:   bagit.PayloadOxum{Bytes: 4, Files: 2},
+	})
+	assert.Equal(t, report.Missing.Count, 1000)
+	assert.Equal(t, len(report.Missing.Examples), 10)
+	assert.Equal(t, report.Unexpected.Count, 2)
+	assert.DeepEqual(t, report.Unexpected.Examples, []string{"data/.DS_Store", "data/a file.txt"})
+}
+
 func TestReportCoveragePolicy(t *testing.T) {
 	const fetch = "https://example.org/file - data/partial\n"
 	for _, version := range []string{"0.97", "1.0"} {
