@@ -9,8 +9,8 @@ Include the affected revision, Go version, operating system, and the impact you
 observed. A small Go program and a synthetic bag are helpful. Omit real
 deposits, credentials, and identifying metadata.
 
-During development, please report problems with `main` or the latest release
-candidate. There are no maintained stable branches yet.
+During development, please report problems with `main` or the latest prerelease.
+There are no maintained stable branches yet.
 
 ## Handling untrusted deposits
 

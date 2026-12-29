@@ -8,11 +8,13 @@ Read, write, and verify [BagIt] bags in Go.
 
 </div>
 
-> **Release status**
+> [!NOTE]
+> We're focusing on beta releases for now. The API may change between betas.
+> We'd like to hear how the library works in your projects before we finalize
+> the API and publish the first release candidate.
 >
-> This library was developed with AI assistance and is awaiting a full human
-> review. We won't release v1.0.0 until that review is complete. The API may
-> change in the meantime.
+> We developed this library with AI assistance. We'll complete a full human
+> review before releasing v1.0.0.
 
 ## Why we built this
 
