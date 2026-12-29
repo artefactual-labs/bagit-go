@@ -31,6 +31,32 @@ func TestLegacyTagSyntax(t *testing.T) {
 	assert.DeepEqual(t, oxum, &bagit.PayloadOxum{Files: 1})
 }
 
+func TestLegacyPathWhitespace(t *testing.T) {
+	const path = "data/objects/slide.tif "
+	const uri = "https://example.org/slide.tif"
+	digest := sha256.Sum256(nil)
+	files := fstest.MapFS{
+		"bagit.txt":              {Data: []byte(strings.Replace(declaration, "1.0", "0.97", 1))},
+		"manifest-sha256.txt":    {Data: fmt.Appendf(nil, "  # comment\r\n\t%x *./%s\r\n", digest, path)},
+		"fetch.txt":              {Data: fmt.Appendf(nil, "  %s - %s\n", uri, path)},
+		"tagmanifest-sha256.txt": {Data: fmt.Appendf(nil, "%x  notes.txt\t\n", digest)},
+		"notes.txt\t":            {},
+		path:                     {},
+	}
+	bag, err := bagit.Open(files)
+	assert.NilError(t, err)
+	assert.NilError(t, bag.Verify(t.Context()))
+	entries, err := bag.FetchEntries(t.Context())
+	assert.NilError(t, err)
+	assert.DeepEqual(t, entries, []bagit.FetchEntry{{URI: uri, Path: path}})
+
+	// Renaming the file without changing its bytes must still break the bag.
+	files[strings.TrimSuffix(path, " ")] = files[path]
+	delete(files, path)
+	assert.ErrorIs(t, bag.CheckCompleteness(t.Context()), bagit.ErrInvalidBag)
+	assert.ErrorIs(t, bag.Verify(t.Context()), bagit.ErrInvalidBag)
+}
+
 func TestMalformedTagRecords(t *testing.T) {
 	for _, text := range []string{
 		"Payload-Oxum: 1.1\n continued\n", "Payload-Oxum: 1.1.1\n",

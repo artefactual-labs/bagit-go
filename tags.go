@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -514,7 +515,7 @@ func (r *bagReader) readFetch(ctx context.Context) ([]FetchEntry, error) {
 		}
 		number++
 		if r.legacy() {
-			line = strings.TrimSpace(line)
+			line = strings.TrimLeftFunc(line, unicode.IsSpace)
 		}
 		uri, rest := cutField(line)
 		size, encoded := cutField(rest)
