@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,6 +16,36 @@ import (
 
 	"go.artefactual.dev/bagit"
 )
+
+func TestBagitPythonInteroperability(t *testing.T) {
+	python := os.Getenv("BAGIT_PYTHON")
+	if python == "" {
+		t.Skip("set BAGIT_PYTHON to a Python interpreter with the pinned bagit-python installed")
+	}
+	const name = "中文.txt"
+	pythonBag := t.TempDir()
+	assert.NilError(t, os.WriteFile(filepath.Join(pythonBag, name), []byte("python"), 0o600))
+	runBagitPython(t, python, `import bagit, sys; bagit.make_bag(sys.argv[1], checksums=["sha256", "sha512"], processes=1)`, pythonBag)
+	bag, err := bagit.Open(os.DirFS(pythonBag))
+	assert.NilError(t, err)
+	assert.NilError(t, bag.Verify(t.Context()))
+	for _, version := range []string{"0.97", "1.0"} {
+		t.Run(version, func(t *testing.T) {
+			destination := filepath.Join(t.TempDir(), "go")
+			assert.NilError(t, bagit.Create(t.Context(), fstest.MapFS{name: {Data: []byte("go")}}, destination, bagit.CreateOptions{Version: version}))
+			runBagitPython(t, python, `import bagit, sys; bagit.Bag(sys.argv[1]).validate()`, destination)
+		})
+	}
+}
+
+func runBagitPython(t *testing.T, python, script, path string) {
+	t.Helper()
+	// #nosec G204 G702 -- The test runner selects BAGIT_PYTHON. Only test code supplies the script.
+	command := exec.CommandContext(t.Context(), python, "-B", "-c", script, path)
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("bagit-python: %v\n%s", err, output)
+	}
+}
 
 func TestBagIt10ReaderPolicies(t *testing.T) {
 	const payload = "hello"

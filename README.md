@@ -59,7 +59,7 @@ This library is licensed under the [Apache License 2.0].
 [docs]: #documentation
 [examples]: example_test.go
 [go api]: https://pkg.go.dev/go.artefactual.dev/bagit
-[interoperability tests]: create_test.go#L379
+[interoperability tests]: compatibility_test.go
 [library of congress conformance suite]: https://github.com/LibraryOfCongress/bagit-conformance-suite
 [profile package]: https://pkg.go.dev/go.artefactual.dev/bagit/profile
 [profiles]: profile/doc.go
