@@ -67,6 +67,20 @@ func TestCreate(t *testing.T) {
 	}
 }
 
+func TestCreateLegacyPathWithTrailingSpace(t *testing.T) {
+	// A non-breaking space also round-trips on Windows, where a trailing
+	// ASCII space cannot be written.
+	const name = "slide.tif\u00a0"
+	dir := filepath.Join(t.TempDir(), "bag")
+	assert.NilError(t, bagit.Create(t.Context(), fstest.MapFS{name: {}}, dir, bagit.CreateOptions{Version: "0.97"}))
+	bag, err := bagit.Open(os.DirFS(dir))
+	assert.NilError(t, err)
+	manifests, err := bag.Manifests(t.Context())
+	assert.NilError(t, err)
+	assert.Equal(t, manifests[0].Entries[0].Path, "data/"+name)
+	assert.NilError(t, bag.Verify(t.Context()))
+}
+
 func TestCreateKeepsWorkingDirectoryOutOfPayload(t *testing.T) {
 	root := t.TempDir()
 	assert.NilError(t, os.WriteFile(filepath.Join(root, "original.txt"), []byte("original"), 0o600))

@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 )
 
 // ChecksumError describes a manifest entry whose recorded checksum differs
@@ -108,7 +109,8 @@ func (r *bagReader) scanManifest(ctx context.Context, m Manifest, seen map[strin
 		}
 		lineNumber++
 		if r.legacy() {
-			line = strings.TrimSpace(line)
+			// Allow indentation, but the path extends to the end of the line.
+			line = strings.TrimLeftFunc(line, unicode.IsSpace)
 			if line == "" || strings.HasPrefix(line, "#") {
 				continue
 			}
@@ -405,7 +407,7 @@ func (f bagFormat) encodePath(path string) (string, error) {
 	// a tag filename even if its percent escapes round-trip correctly.
 	field := strings.TrimLeft(encoded, " \t")
 	if f.legacy() {
-		field = strings.TrimPrefix(strings.TrimSpace(field), "*")
+		field = strings.TrimPrefix(field, "*")
 	}
 	decoded, err := f.decodePath(field)
 	if err != nil || decoded != path {
