@@ -29,6 +29,37 @@ func TestBagitPythonInteroperability(t *testing.T) {
 	bag, err := bagit.Open(os.DirFS(pythonBag))
 	assert.NilError(t, err)
 	assert.NilError(t, bag.Verify(t.Context()))
+	t.Run("Python transfer with literal percent signs", func(t *testing.T) {
+		// The Python writer leaves percent signs unescaped, even when the
+		// filename looks like an encoded path to a BagIt 1.0 reader.
+		dir := t.TempDir()
+		const changed = "objects/100%25 complete.txt"
+		assert.NilError(t, os.CopyFS(dir, fstest.MapFS{
+			changed:                     {Data: []byte("good")},
+			"objects/100% complete.txt": {Data: []byte("other")},
+		}))
+		runBagitPython(t, python, `import bagit, sys
+bagit.make_bag(sys.argv[1], checksums=["sha256", "sha512"], processes=1).validate()
+`, dir)
+		source := os.DirFS(dir)
+		strict, err := bagit.Open(source)
+		assert.NilError(t, err)
+		assert.ErrorIs(t, strict.CheckCompleteness(t.Context()), bagit.ErrInvalidBag)
+
+		bag, err := bagit.OpenWithOptions(source, bagit.OpenOptions{PathEscaping: bagit.PathEscapingLineBreaksOnly})
+		assert.NilError(t, err)
+		assert.NilError(t, bag.Verify(t.Context()))
+		assert.NilError(t, os.WriteFile(filepath.Join(dir, "data", changed), []byte("edit"), 0o600))
+		assert.NilError(t, bag.CheckCompleteness(t.Context()))
+		report, err := bag.VerifyWithReport(t.Context(), bagit.ReportOptions{})
+		assert.NilError(t, err)
+		assert.Equal(t, report.Mismatches.Count, 2)
+		assert.Equal(t, len(report.Mismatches.Examples), 2)
+		for _, mismatch := range report.Mismatches.Examples {
+			assert.Equal(t, mismatch.Path, "data/"+changed)
+		}
+		checkPythonValidity(t, python, dir, false)
+	})
 	for _, version := range []string{"0.97", "1.0"} {
 		t.Run(version, func(t *testing.T) {
 			destination := filepath.Join(t.TempDir(), "go")
@@ -44,6 +75,31 @@ func runBagitPython(t *testing.T, python, script, path string) {
 	command := exec.CommandContext(t.Context(), python, "-B", "-c", script, path)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("bagit-python: %v\n%s", err, output)
+	}
+}
+
+func TestManifestPathsWithSpaces(t *testing.T) {
+	// Splitting on every space would collapse both entries to the same name.
+	const first = "data/objects/Landing zone.jpg"
+	const second = "data/objects/Landing strip.jpg"
+	for _, version := range []string{"0.97", "1.0"} {
+		t.Run(version, func(t *testing.T) {
+			digest := sha256.Sum256([]byte("image"))
+			files := fstest.MapFS{
+				"bagit.txt":           {Data: []byte(strings.Replace(declaration, "1.0", version, 1))},
+				"manifest-sha256.txt": {Data: fmt.Appendf(nil, "%x  %s\n%x  %s\n", digest, first, digest, second)},
+				first:                 {Data: []byte("image")},
+				second:                {Data: []byte("image")},
+			}
+			bag, err := bagit.Open(files)
+			assert.NilError(t, err)
+			manifests, err := bag.Manifests(t.Context())
+			assert.NilError(t, err)
+			assert.Equal(t, len(manifests), 1)
+			assert.Equal(t, len(manifests[0].Entries), 2)
+			assert.Equal(t, manifests[0].Entries[0].Path, first)
+			assert.Equal(t, manifests[0].Entries[1].Path, second)
+		})
 	}
 }
 
