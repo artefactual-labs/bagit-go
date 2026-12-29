@@ -570,6 +570,8 @@ func TestProfileRuleMatrix(t *testing.T) {
 		{"nested manifest", `"Tag-Files-Allowed":[]`, fstest.MapFS{"meta/manifest-sha256.txt": {}}, "Tag-Files-Allowed"},
 		{"nested tag manifest", `"Tag-Manifests-Required":["sha256"]`, fstest.MapFS{"meta/tagmanifest-sha256.txt": {}}, "Tag-Manifests-Required"},
 		{"ordinary tag file", `"Tag-Files-Allowed":[]`, fstest.MapFS{"manifest.txt": {}}, "Tag-Files-Allowed"},
+		{"manifest copy", `"Tag-Files-Allowed":[]`, fstest.MapFS{"manifest-sha256 (1).txt": {}}, "Tag-Files-Allowed"},
+		{"required tag manifest copy", `"Tag-Files-Required":["tagmanifest-original copy.txt"],"Tag-Manifests-Allowed":[]`, fstest.MapFS{"tagmanifest-original copy.txt": {}}, ""},
 		{"empty payload allowlist", `"Payload-Files-Allowed":[]`, fstest.MapFS{"data/x": {}}, "Payload-Files-Allowed"},
 		{"unapproved empty directory", `"Payload-Files-Allowed":["data/a/*"]`, fstest.MapFS{"data/b": {Mode: fs.ModeDir}}, "Payload-Files-Allowed"},
 		{"required subdirectory", `"Payload-Files-Required":["data/a/"]`, fstest.MapFS{"data/a/b": {Mode: fs.ModeDir}}, ""},

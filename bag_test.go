@@ -231,6 +231,8 @@ func TestVerifyOptionalTagFiles(t *testing.T) {
 		text string
 		want string
 	}{
+		{name: "file list", path: "manifest-file-list.txt", text: "hello.txt\n"},
+		{name: "empty algorithm name", path: "manifest-.txt"},
 		{name: "present fetch payload", path: "fetch.txt", text: "https://example.com/hello 5 data/hello.txt\n"},
 		{name: "missing fetch payload", path: "fetch.txt", text: "https://example.com/other - data/other.txt\n", want: "is not a payload file in the bag"},
 		{name: "invalid fetch size", path: "fetch.txt", text: "https://example.com/hello +5 data/hello.txt\n", want: "invalid file size"},
@@ -256,6 +258,28 @@ func TestVerifyOptionalTagFiles(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestManifestCopiesAreTagFiles(t *testing.T) {
+	files := exampleBag()
+	files["manifest-sha256 (1).txt"] = &fstest.MapFile{Data: files["manifest-sha256.txt"].Data}
+	const note = "tagmanifest-original copy.txt"
+	files[note] = &fstest.MapFile{Data: []byte("original checksums")}
+	tag := files["tagmanifest-sha256.txt"]
+	tag.Data = fmt.Appendf(tag.Data, "%x  %s\n", sha256.Sum256(files[note].Data), note)
+
+	bag, err := bagit.Open(files)
+	assert.NilError(t, err)
+	manifests, err := bag.Manifests(t.Context())
+	assert.NilError(t, err)
+	assert.Equal(t, len(manifests), 3)
+	assert.NilError(t, bag.CheckCompleteness(t.Context()))
+	assert.NilError(t, bag.Verify(t.Context()))
+
+	files[note].Data = []byte("changed")
+	mismatch, ok := errors.AsType[*bagit.ChecksumError](bag.Verify(t.Context()))
+	assert.Assert(t, ok)
+	assert.Equal(t, mismatch.Path, note)
 }
 
 func TestLegacyTagManifests(t *testing.T) {

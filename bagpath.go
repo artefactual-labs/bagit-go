@@ -69,13 +69,24 @@ func (f bagFormat) metadataName() string {
 	}
 }
 
-// Only root-level files can be manifests.
+// Only normalized algorithm names identify manifests (RFC 8493 section 2.4).
+// The reader still needs to report unsupported algorithms.
 func manifestAlgorithm(name, prefix string) (string, bool) {
 	stem, ok := strings.CutPrefix(name, prefix)
-	if !ok || strings.ContainsRune(stem, '/') {
+	if !ok {
 		return "", false
 	}
-	return strings.CutSuffix(stem, ".txt")
+	algorithm, ok := strings.CutSuffix(stem, ".txt")
+	if !ok || algorithm == "" {
+		return "", false
+	}
+	for _, c := range algorithm {
+		if 'a' <= c && c <= 'z' || '0' <= c && c <= '9' {
+			continue
+		}
+		return "", false
+	}
+	return algorithm, true
 }
 
 func manifestAlgorithms(names []string, prefix string) []string {

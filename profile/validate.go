@@ -224,16 +224,12 @@ func checkProfileAlgorithms(issues *issueList, rule string, present, required, a
 // A profile checks for root-level manifest names without parsing the files.
 func manifestFile(name string) (algorithm string, tag, ok bool) {
 	stem, ok := strings.CutSuffix(name, ".txt")
-	if !ok || strings.ContainsRune(stem, '/') {
+	if !ok {
 		return "", false, false
 	}
-	if algorithm, ok := strings.CutPrefix(stem, "manifest-"); ok {
-		return algorithm, false, true
-	}
-	if algorithm, ok := strings.CutPrefix(stem, "tagmanifest-"); ok {
-		return algorithm, true, true
-	}
-	return "", false, false
+	stem, tag = strings.CutPrefix(stem, "tag")
+	algorithm, ok = strings.CutPrefix(stem, "manifest-")
+	return algorithm, tag, ok && algorithmName.MatchString(algorithm)
 }
 
 func (p *Profile) checkTagFiles(version string, tags []string, issues *issueList) error {
