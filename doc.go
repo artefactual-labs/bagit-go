@@ -60,8 +60,12 @@
 // mode, the package returns [ErrUnsupportedAlgorithm] for SHA-1 and MD5.
 //
 // BagIt 1.0 follows [RFC 8493] by default. [OpenWithOptions] lets you choose
-// manifest coverage and path escaping independently. For bags produced by
-// [bagit-python], see [PayloadCoverageCombined] and [PathEscapingLineBreaksOnly].
+// manifest coverage and path escaping independently. When [bagit-python]
+// writes a filename such as 100%.txt literally in a BagIt 1.0 manifest, set
+// OpenOptions.PathEscaping to [PathEscapingLineBreaksOnly]. Choose this based
+// on the producer's convention because 100%25.txt can mean two different
+// filenames. Leave coverage at its default unless the producer also splits
+// the payload across manifests (see [PayloadCoverageCombined]).
 //
 // The reader accepts UTF-8, ASCII, ISO-8859-1, and UTF-16 text tag files.
 // Filesystem paths must be UTF-8 regardless of the tag encoding. To decode
