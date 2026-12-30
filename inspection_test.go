@@ -630,18 +630,13 @@ func TestLegacySplitManifests(t *testing.T) {
 	delete(files, "bag-info.txt")
 	files["data/second.txt"] = &fstest.MapFile{Data: []byte("second")}
 	files["manifest-sha512.txt"].Data = fmt.Appendf(files["manifest-sha512.txt"].Data[:0], "%s data/second.txt\n", strings.Repeat("0", 128))
-	t.Run("version default", func(t *testing.T) {
+	t.Run("checksum mismatch in the second manifest", func(t *testing.T) {
 		bag, err := bagit.Open(files)
 		assert.NilError(t, err)
 		assert.NilError(t, bag.CheckCompleteness(t.Context()))
 		var mismatch *bagit.ChecksumError
 		assert.Assert(t, errors.As(bag.Verify(t.Context()), &mismatch))
 		assert.Equal(t, mismatch.Path, "data/second.txt")
-	})
-	t.Run("per-manifest override", func(t *testing.T) {
-		bag, err := bagit.OpenWithOptions(files, bagit.OpenOptions{PayloadCoverage: bagit.PayloadCoveragePerManifest})
-		assert.NilError(t, err)
-		assert.ErrorIs(t, bag.CheckCompleteness(t.Context()), bagit.ErrInvalidBag)
 	})
 	t.Run("missing from both manifests", func(t *testing.T) {
 		files["data/last.txt"] = &fstest.MapFile{}

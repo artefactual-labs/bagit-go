@@ -193,19 +193,23 @@ func TestVerifyChecksumsAcrossFiles(t *testing.T) {
 	assert.DeepEqual(t, mismatch, &bagit.ChecksumError{Manifest: manifest, Algorithm: "sha512", Path: path, Expected: expected, Actual: actual})
 }
 
-func TestCompletenessRejectsSplitManifests(t *testing.T) {
+func TestSplitManifestsByVersion(t *testing.T) {
 	files := exampleBag()
 	delete(files, "tagmanifest-sha256.txt")
 	delete(files, "bag-info.txt")
 	files["data/second.txt"] = &fstest.MapFile{Data: []byte("second")}
 	files["manifest-sha512.txt"].Data = fmt.Appendf(nil, "%x data/second.txt\n", sha512.Sum512([]byte("second")))
 	bag, err := bagit.Open(files)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := bag.CheckCompleteness(t.Context()); err == nil || !strings.Contains(err.Error(), `manifest-sha256.txt: missing entry for "data/second.txt"`) {
-		t.Fatalf("CheckCompleteness() = %v, want a missing entry in the SHA-256 manifest", err)
-	}
+	assert.NilError(t, err)
+	const missing = `manifest-sha256.txt: missing entry for "data/second.txt"`
+	assert.ErrorContains(t, bag.CheckCompleteness(t.Context()), missing)
+	assert.ErrorContains(t, bag.Verify(t.Context()), missing)
+
+	files["bagit.txt"].Data = []byte(strings.Replace(declaration, "1.0", "0.97", 1))
+	bag, err = bagit.Open(files)
+	assert.NilError(t, err)
+	assert.NilError(t, bag.CheckCompleteness(t.Context()))
+	assert.NilError(t, bag.Verify(t.Context()))
 }
 
 func TestVerifyEscapedPaths(t *testing.T) {

@@ -125,7 +125,6 @@ func TestBagIt10ReaderPolicies(t *testing.T) {
 		payloadPath    string
 		overrides      map[string]string
 		strict         bool
-		combined       bool
 		lineBreaksOnly bool
 		python         bool
 	}{
@@ -169,11 +168,11 @@ func TestBagIt10ReaderPolicies(t *testing.T) {
 			name: "raw percent sign", payloadPath: "data/100%.txt", lineBreaksOnly: true, python: true,
 		},
 		{
-			name: "escaped percent sign", payloadPath: "data/100%.txt", strict: true, combined: true,
+			name: "escaped percent sign", payloadPath: "data/100%.txt", strict: true,
 			overrides: map[string]string{manifest: fmt.Sprintf("%x data/100%%25.txt\n", digest)},
 		},
 		{
-			name: "combined payload manifest coverage", combined: true, python: true,
+			name: "split payload manifests", python: true,
 			overrides: map[string]string{
 				"data/second.txt":     payload,
 				"manifest-sha512.txt": fmt.Sprintf("%x data/second.txt\n", sha512.Sum512([]byte(payload))),
@@ -231,9 +230,6 @@ func TestBagIt10ReaderPolicies(t *testing.T) {
 			}
 			t.Run("default", func(t *testing.T) {
 				checkBagIt10Behavior(t, files, bagit.OpenOptions{}, tc.strict)
-			})
-			t.Run("combined payload coverage", func(t *testing.T) {
-				checkBagIt10Behavior(t, files, bagit.OpenOptions{PayloadCoverage: bagit.PayloadCoverageCombined}, tc.combined)
 			})
 			t.Run("line break escaping only", func(t *testing.T) {
 				checkBagIt10Behavior(t, files, bagit.OpenOptions{PathEscaping: bagit.PathEscapingLineBreaksOnly}, tc.lineBreaksOnly)
@@ -438,12 +434,7 @@ func TestFetchPathEscaping(t *testing.T) {
 	}
 }
 
-func TestOpenRejectsUnknownReaderPolicies(t *testing.T) {
-	for _, opts := range []bagit.OpenOptions{
-		{PayloadCoverage: bagit.PayloadManifestCoverage(255)},
-		{PathEscaping: bagit.PathEscaping(255)},
-	} {
-		_, err := bagit.OpenWithOptions(exampleBag(), opts)
-		assert.ErrorIs(t, err, fs.ErrInvalid)
-	}
+func TestOpenRejectsUnknownPathEscaping(t *testing.T) {
+	_, err := bagit.OpenWithOptions(exampleBag(), bagit.OpenOptions{PathEscaping: bagit.PathEscaping(255)})
+	assert.ErrorIs(t, err, fs.ErrInvalid)
 }

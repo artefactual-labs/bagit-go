@@ -32,7 +32,7 @@ type Changes struct {
 type UpdateOptions struct {
 	// Version converts the bag to 0.97 or 1.0 using the target version's
 	// manifest coverage and path escaping rules. An empty value or the
-	// current version preserves the declaration and reader settings.
+	// current version preserves the declaration and path escaping convention.
 	// Conversion re-encodes existing fetch.txt paths. When adding or replacing
 	// fetch.txt during conversion, supply paths in the target format.
 	Version string
@@ -168,7 +168,7 @@ type updatePlan struct {
 }
 
 // Added algorithms must cover even the files missing from earlier manifests,
-// including unlisted tags and payloads under combined coverage.
+// including unlisted tags and payload files in older bags.
 type algorithmPlan struct {
 	all, added []string
 }
@@ -180,7 +180,6 @@ func (b *UpdateBaseline) planUpdate(ctx context.Context, working fs.FS, changes 
 			return nil, problem("bagit.txt", 1, ErrUnsupportedVersion, "cannot convert to BagIt version %q", opts.Version)
 		}
 		format.Version = opts.Version
-		format.payloadCoverage = PayloadCoverageByVersion
 		format.pathEscaping = PathEscapingByVersion
 	}
 	converted := format.Version != b.format.Version
@@ -665,7 +664,6 @@ func (b *UpdateBaseline) installUpdate(ctx context.Context, root *os.Root, direc
 		}
 	}
 	bag := &Bag{fsys: root.FS(), opts: OpenOptions{
-		PayloadCoverage: format.payloadCoverage,
 		PathEscaping:    format.pathEscaping,
 		MaxTagFileBytes: format.maxTagFileBytes,
 	}}
