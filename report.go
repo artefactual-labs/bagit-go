@@ -41,14 +41,12 @@ type OxumMismatch struct {
 type VerificationReport struct {
 	// Missing counts distinct absent paths referenced by manifests or a
 	// BagIt 1.0 fetch.txt. Unexpected counts distinct local payload paths
-	// lacking the required coverage, including partially listed files when
-	// every manifest must cover the payload.
+	// omitted from all payload manifests or, in BagIt 1.0, from any of them.
 	Missing    Findings[string]
 	Unexpected Findings[string]
-	// MissingEntries counts required (manifest, path) pairs. A payload
-	// path may occur in both Unexpected and MissingEntries. Under combined
-	// coverage no particular manifest is required except for fetch targets
-	// in BagIt 1.0. Tag manifests may also omit required payload manifests.
+	// MissingEntries counts required (manifest, path) pairs omitted in
+	// BagIt 1.0. A payload path may occur in both Unexpected and MissingEntries.
+	// Tag manifests may also omit required payload manifests.
 	MissingEntries Findings[ManifestGap]
 	// Oxum is nil when Payload-Oxum is absent or matches.
 	Oxum *OxumMismatch

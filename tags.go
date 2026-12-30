@@ -33,18 +33,12 @@ type Declaration struct {
 type bagFormat struct {
 	Declaration
 	encoding        string
-	payloadCoverage PayloadManifestCoverage
 	pathEscaping    PathEscaping
 	maxTagFileBytes int64
 }
 
 func (f bagFormat) legacy() bool {
 	return f.Version != "1.0"
-}
-
-func (f bagFormat) perManifestCoverage() bool {
-	return f.payloadCoverage == PayloadCoveragePerManifest ||
-		f.payloadCoverage == PayloadCoverageByVersion && !f.legacy()
 }
 
 func (f bagFormat) escapesPercent() bool {
@@ -128,7 +122,6 @@ func (b *Bag) reader(ctx context.Context, mode readMode) (bagReader, error) {
 		Version:         version,
 		Encoding:        encoding,
 		encoding:        charset,
-		payloadCoverage: opts.PayloadCoverage,
 		pathEscaping:    opts.PathEscaping,
 		maxTagFileBytes: opts.MaxTagFileBytes,
 	}

@@ -36,5 +36,18 @@ module=$(go list -m)
 apidiff -m -incompatible "$tmp/base.api" "$module" > "$tmp/changes"
 if [[ -s "$tmp/changes" ]]; then
     cat "$tmp/changes" >&2
-    exit 1
+
+    # The automatic check against beta.1 accepts only the removal of the
+    # coverage option. Explicit comparisons still report any break as a failure.
+    if [[ $# -gt 0 || "$base" != v1.0.0-beta.1 ]]; then
+        exit 1
+    fi
+    diff -u - "$tmp/changes" <<'EOF'
+- DirectoryOptions.PayloadCoverage: removed
+- OpenOptions.PayloadCoverage: removed
+- PayloadCoverageByVersion: removed
+- PayloadCoverageCombined: removed
+- PayloadCoveragePerManifest: removed
+- PayloadManifestCoverage: removed
+EOF
 fi

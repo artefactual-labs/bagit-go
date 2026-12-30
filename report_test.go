@@ -121,14 +121,14 @@ func TestIncompleteTransferReport(t *testing.T) {
 	assert.DeepEqual(t, report.Unexpected.Examples, []string{"data/.DS_Store", "data/a file.txt"})
 }
 
-func TestReportCoveragePolicy(t *testing.T) {
+func TestReportCoverageByVersion(t *testing.T) {
 	const fetch = "https://example.org/file - data/partial\n"
 	for _, version := range []string{"0.97", "1.0"} {
 		files := damagedBag()
 		files["bagit.txt"].Data = []byte(strings.Replace(declaration, "1.0", version, 1))
 		files["fetch.txt"].Data = []byte(fetch + fetch + "https://example.org/missing - data/absent\n")
 		delete(files, "tagmanifest-sha256.txt")
-		bag, err := bagit.OpenWithOptions(files, bagit.OpenOptions{PayloadCoverage: bagit.PayloadCoverageCombined})
+		bag, err := bagit.Open(files)
 		assert.NilError(t, err)
 		for _, quick := range []bool{false, true} {
 			report, err := bag.VerifyWithReport(t.Context(), bagit.ReportOptions{CompletenessOnly: quick})
@@ -142,7 +142,9 @@ func TestReportCoveragePolicy(t *testing.T) {
 				assert.DeepEqual(t, report.Unexpected.Examples, []string{"data/extra", "data/partial"})
 				assert.DeepEqual(t, report.MissingEntries.Examples, []bagit.ManifestGap{
 					{Manifest: "manifest-sha256.txt", Path: "data/absent"},
+					{Manifest: "manifest-sha256.txt", Path: "data/extra"},
 					{Manifest: "manifest-sha512.txt", Path: "data/absent"},
+					{Manifest: "manifest-sha512.txt", Path: "data/extra"},
 					{Manifest: "manifest-sha512.txt", Path: "data/partial"},
 				})
 			}

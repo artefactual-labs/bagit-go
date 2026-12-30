@@ -17,22 +17,6 @@ type Bag struct {
 	opts OpenOptions
 }
 
-// PayloadManifestCoverage specifies how payload manifests cover the inventory.
-type PayloadManifestCoverage uint8
-
-const (
-	// PayloadCoverageByVersion uses per-manifest coverage for BagIt 1.0 and
-	// combined coverage for earlier versions.
-	PayloadCoverageByVersion PayloadManifestCoverage = iota
-	// PayloadCoveragePerManifest requires every payload manifest to list
-	// every payload file.
-	PayloadCoveragePerManifest
-	// PayloadCoverageCombined requires every payload file to be listed by
-	// at least one payload manifest, matching bagit-python's payload coverage
-	// rule. BagIt 1.0 fetch targets still require an entry in each manifest.
-	PayloadCoverageCombined
-)
-
 // PathEscaping specifies how to encode and decode paths in manifests and
 // how to decode paths in fetch.txt.
 type PathEscaping uint8
@@ -50,10 +34,8 @@ const (
 	PathEscapingLineBreaksOnly
 )
 
-// OpenOptions selects independent reading and verification rules for a bag.
+// OpenOptions controls how a bag is read and verified.
 type OpenOptions struct {
-	// PayloadCoverage overrides the version's payload manifest coverage rule.
-	PayloadCoverage PayloadManifestCoverage
 	// PathEscaping overrides the version's filename escaping convention.
 	PathEscaping PathEscaping
 	// VerificationWorkers bounds simultaneous file reads during checksum
@@ -78,9 +60,6 @@ func Open(fsys fs.FS) (*Bag, error) {
 func OpenWithOptions(fsys fs.FS, opts OpenOptions) (*Bag, error) {
 	if fsys == nil {
 		return nil, &fs.PathError{Op: "open", Path: ".", Err: fs.ErrInvalid}
-	}
-	if opts.PayloadCoverage > PayloadCoverageCombined {
-		return nil, fmt.Errorf("%w: unknown payload manifest coverage %d", fs.ErrInvalid, opts.PayloadCoverage)
 	}
 	if opts.PathEscaping > PathEscapingLineBreaksOnly {
 		return nil, fmt.Errorf("%w: unknown path escaping convention %d", fs.ErrInvalid, opts.PathEscaping)
@@ -318,14 +297,14 @@ func (b *Bag) check(ctx context.Context, mode readMode, report *reportBuilder) (
 	if err != nil {
 		return nil, err
 	}
-	fetchPaths, err := reader.checkFetch(fetch, files, report)
-	if err != nil {
+	if err := reader.checkFetch(fetch, files, report); err != nil {
 		return nil, err
 	}
-	perManifest := reader.perManifestCoverage()
 	if len(manifests) == 0 {
 		return nil, problem("", 0, ErrInvalidBag, "no payload manifest found")
 	}
+	// Before BagIt 1.0, the manifests could divide the payload among them.
+	perManifest := !reader.legacy()
 	var index map[string][]checksum
 	var covered map[string]struct{}
 	if mode != readForInspection {
@@ -345,12 +324,7 @@ func (b *Bag) check(ctx context.Context, mode readMode, report *reportBuilder) (
 			if err := checkPayloadCoverage(ctx, name, files.exact, check.found, report); err != nil {
 				return nil, err
 			}
-			continue
-		}
-		if err := checkCoverage(ctx, name, fetchPaths, check.found, report); err != nil {
-			return nil, err
-		}
-		if covered != nil {
+		} else if covered != nil {
 			maps.Copy(covered, check.found)
 		}
 	}
@@ -400,34 +374,25 @@ func (r *bagReader) checkTagManifests(ctx context.Context, tagManifests, manifes
 	return ctx.Err()
 }
 
-func (r *bagReader) checkFetch(fetch []FetchEntry, files *payloadPaths, report *reportBuilder) ([]string, error) {
+func (r *bagReader) checkFetch(fetch []FetchEntry, files *payloadPaths, report *reportBuilder) error {
 	if r.legacy() {
-		return nil, nil
+		return nil
 	}
-	var fetchPaths []string
 	for i, entry := range fetch {
 		path, err := files.match(entry.Path)
 		if err != nil {
-			return nil, fmt.Errorf("fetch.txt:%d: %w", i+1, err)
+			return fmt.Errorf("fetch.txt:%d: %w", i+1, err)
 		}
-		if path == "" {
-			if report != nil {
-				report.outstanding[entry.Path] = struct{}{}
-				report.missing[entry.Path] = struct{}{}
-				continue
-			}
-			return nil, problem("fetch.txt", i+1, ErrInvalidBag, "%q is not a payload file in the bag", entry.Path)
+		if path != "" {
+			continue
 		}
-		if !r.perManifestCoverage() {
-			fetchPaths = append(fetchPaths, path)
+		if report == nil {
+			return problem("fetch.txt", i+1, ErrInvalidBag, "%q is not a payload file in the bag", entry.Path)
 		}
+		report.outstanding[entry.Path] = struct{}{}
+		report.missing[entry.Path] = struct{}{}
 	}
-	if report != nil {
-		slices.Sort(fetchPaths)
-		fetchPaths = slices.Compact(fetchPaths)
-	}
-
-	return fetchPaths, nil
+	return nil
 }
 
 // seen and found are reused across manifests. They differ when a name

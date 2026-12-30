@@ -3,7 +3,6 @@ package bagit_test
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/sha512"
 	"errors"
 	"fmt"
 	"io"
@@ -97,18 +96,16 @@ func ExampleOpenDirectory_untrusted() {
 	// Output: Rejected oversized tag file
 }
 
-// This producer splits the payload across manifests and leaves percent
-// signs unescaped. Select those conventions independently of the read limits.
+// This producer leaves percent signs unescaped in BagIt 1.0 manifests.
 func ExampleOpenWithOptions() {
 	files := fstest.MapFS{
-		"bagit.txt":           {Data: []byte("BagIt-Version: 1.0\nTag-File-Character-Encoding: UTF-8\n")},
-		"manifest-sha256.txt": {Data: fmt.Appendf(nil, "%x data/100%%.txt\n", sha256.Sum256(nil))},
-		"manifest-sha512.txt": {Data: fmt.Appendf(nil, "%x data/notes.txt\n", sha512.Sum512(nil))},
-		"data/100%.txt":       {},
-		"data/notes.txt":      {},
+		"bagit.txt": {Data: []byte("BagIt-Version: 1.0\nTag-File-Character-Encoding: UTF-8\n")},
+		"manifest-sha256.txt": {Data: fmt.Appendf(nil, "%x data/100%%.txt\n%x data/notes.txt\n",
+			sha256.Sum256(nil), sha256.Sum256(nil))},
+		"data/100%.txt":  {},
+		"data/notes.txt": {},
 	}
 	bag, err := bagit.OpenWithOptions(files, bagit.OpenOptions{
-		PayloadCoverage:     bagit.PayloadCoverageCombined,
 		PathEscaping:        bagit.PathEscapingLineBreaksOnly,
 		VerificationWorkers: 2,
 		MaxTagFileBytes:     1 << 20,

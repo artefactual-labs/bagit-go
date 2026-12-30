@@ -59,13 +59,14 @@
 // SHA-1, and MD5 manifests. New bags default to SHA-512. In Go's strict FIPS
 // mode, the package returns [ErrUnsupportedAlgorithm] for SHA-1 and MD5.
 //
-// BagIt 1.0 follows [RFC 8493] by default. [OpenWithOptions] lets you choose
-// manifest coverage and path escaping independently. When [bagit-python]
-// writes a filename such as 100%.txt literally in a BagIt 1.0 manifest, set
-// OpenOptions.PathEscaping to [PathEscapingLineBreaksOnly]. Choose this based
-// on the producer's convention because 100%25.txt can mean two different
-// filenames. Leave coverage at its default unless the producer also splits
-// the payload across manifests (see [PayloadCoverageCombined]).
+// In BagIt 1.0, [RFC 8493] requires every payload manifest to list every
+// payload file. In earlier versions, each file must appear in at least one
+// payload manifest. In both cases, [Bag.Verify] checks every listed checksum.
+//
+// When [bagit-python] writes a filename such as 100%.txt literally in a
+// BagIt 1.0 manifest, use [OpenWithOptions] with OpenOptions.PathEscaping
+// set to [PathEscapingLineBreaksOnly]. Choose this based on the producer's
+// convention because 100%25.txt can mean two different filenames.
 //
 // The reader accepts UTF-8, ASCII, ISO-8859-1, and UTF-16 text tag files.
 // Filesystem paths must be UTF-8 regardless of the tag encoding. To decode

@@ -484,14 +484,11 @@ func TestUpdatePayloadAndMetadata(t *testing.T) {
 	}
 }
 
-func TestUpdateReaderPolicies(t *testing.T) {
+func TestUpdatePathEscaping(t *testing.T) {
 	const entry = "data/100%.txt"
 	const original = "original content"
 	const replacement = "updated content"
-	readerOptions := bagit.OpenOptions{
-		PayloadCoverage: bagit.PayloadCoverageCombined,
-		PathEscaping:    bagit.PathEscapingLineBreaksOnly,
-	}
+	readerOptions := bagit.OpenOptions{PathEscaping: bagit.PathEscapingLineBreaksOnly}
 	for _, tc := range []struct {
 		name        string
 		version     string
@@ -500,11 +497,11 @@ func TestUpdateReaderPolicies(t *testing.T) {
 		output      bagit.OpenOptions
 	}{
 		{
-			name: "omitted version retains both rules", version: "1.0",
+			name: "omitted version retains escaping", version: "1.0",
 			encodedPath: entry, output: readerOptions,
 		},
 		{
-			name: "same version retains both rules", version: "1.0", newVersion: "1.0",
+			name: "same version retains escaping", version: "1.0", newVersion: "1.0",
 			encodedPath: entry, output: readerOptions,
 		},
 		{
@@ -513,13 +510,17 @@ func TestUpdateReaderPolicies(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			bag, err := bagit.OpenWithOptions(fstest.MapFS{
+			files := fstest.MapFS{
 				"bagit.txt":           {Data: []byte(strings.Replace(declaration, "1.0", tc.version, 1))},
 				entry:                 {Data: []byte(original)},
-				"data/untouched.txt":  {Data: []byte(original)},
 				"manifest-sha256.txt": {Data: fmt.Appendf(nil, "%x %s\n", sha256.Sum256([]byte(original)), entry)},
-				"manifest-sha512.txt": {Data: fmt.Appendf(nil, "%x data/untouched.txt\n", sha512.Sum512([]byte(original)))},
-			}, readerOptions)
+			}
+			if tc.version == "0.97" {
+				// Conversion must also expand the split manifests to cover both files.
+				files["data/untouched.txt"] = &fstest.MapFile{Data: []byte(original)}
+				files["manifest-sha512.txt"] = &fstest.MapFile{Data: fmt.Appendf(nil, "%x data/untouched.txt\n", sha512.Sum512([]byte(original)))}
+			}
+			bag, err := bagit.OpenWithOptions(files, readerOptions)
 			assert.NilError(t, err)
 			baseline, err := bag.SnapshotForUpdate(t.Context())
 			assert.NilError(t, err)
