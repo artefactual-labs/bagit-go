@@ -3,11 +3,15 @@ package bagit_test
 import (
 	"context"
 	"crypto/fips140"
+	"crypto/sha256"
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -65,6 +69,122 @@ func TestCreate(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestCreationVerification(t *testing.T) {
+	for _, method := range []string{"Create", "CreateInPlace"} {
+		for _, tc := range []struct {
+			name, path, replacement string
+			verifyPayload           bool
+			wantError               string
+		}{
+			{"default uses first pass", "data/file", "edit", false, ""},
+			{"verify detects same-size edit", "data/file", "edit", true, "checksum mismatch"},
+			{"default checks size", "data/file", "longer", false, "Payload-Oxum"},
+			{"default verifies tags", "notes.txt", "edit", false, "checksum mismatch"},
+			{"verify accepts unchanged payload", "data/file", "good", true, ""},
+		} {
+			t.Run(method+"/"+tc.name, func(t *testing.T) {
+				dir := t.TempDir()
+				source := fstest.MapFS{"file": {Data: []byte("good")}}
+				// Both creators copy optional tags after hashing the payload.
+				// Reading the last tag lets us change a staged file at that
+				// point without racing the writer or relying on a delay.
+				tags := &observedFS{
+					FS: fstest.MapFS{"notes.txt": {Data: []byte("note")}, "other.txt": {}},
+					read: func(name string) {
+						if name != "other.txt" {
+							return
+						}
+						paths, err := fs.Glob(os.DirFS(dir), "*/"+tc.path)
+						assert.NilError(t, err)
+						assert.Equal(t, len(paths), 1)
+						assert.NilError(t, os.WriteFile(filepath.Join(dir, paths[0]), []byte(tc.replacement), 0o600))
+					},
+				}
+				opts := bagit.CreateOptions{TagFiles: tags, VerifyPayload: tc.verifyPayload}
+				dest := filepath.Join(dir, "bag")
+				var err error
+				if method == "CreateInPlace" {
+					dest = dir
+					assert.NilError(t, os.CopyFS(dir, source))
+					err = bagit.CreateInPlace(t.Context(), dir, opts)
+				} else {
+					err = bagit.Create(t.Context(), source, dest, opts)
+				}
+				if tc.wantError != "" {
+					assert.ErrorIs(t, err, bagit.ErrInvalidBag)
+					assert.ErrorContains(t, err, tc.wantError)
+					if method == "CreateInPlace" {
+						assertPaths(t, os.DirFS(dir), "file")
+					} else {
+						assertPaths(t, os.DirFS(dir))
+					}
+					return
+				}
+				assert.NilError(t, err)
+				bag, err := bagit.Open(os.DirFS(dest))
+				assert.NilError(t, err)
+				assert.NilError(t, bag.CheckCompleteness(t.Context()))
+				err = bag.Verify(t.Context())
+				if tc.replacement == "good" {
+					assert.NilError(t, err)
+				} else {
+					mismatch, ok := errors.AsType[*bagit.ChecksumError](err)
+					assert.Assert(t, ok)
+					assert.Equal(t, mismatch.Path, tc.path)
+				}
+			})
+		}
+	}
+}
+
+func TestCreateRejectsMismatchedManifest(t *testing.T) {
+	const name = "café.txt"
+	const manifest = "manifest-sha256.txt"
+	dir := t.TempDir()
+	data := []byte("good")
+	packed := fmt.Sprintf("%x", sha256.Sum256(data))
+	recorded := fmt.Sprintf("%x", sha256.Sum256([]byte("edit")))
+
+	// Create checks for cancellation between writing and reading the
+	// manifest. Edit it at that point without racing the writer.
+	var once sync.Once
+	ctx := observedContext{Context: t.Context(), check: func() {
+		paths, err := fs.Glob(os.DirFS(dir), "*/"+manifest)
+		assert.NilError(t, err)
+		if len(paths) == 0 {
+			return
+		}
+		once.Do(func() {
+			path := filepath.Join(dir, paths[0])
+			// A destination may store the name in a different Unicode form.
+			payload := filepath.Join(filepath.Dir(path), "data")
+			assert.NilError(t, os.Rename(filepath.Join(payload, name), filepath.Join(payload, "cafe\u0301.txt")))
+			assert.NilError(t, os.WriteFile(path, []byte(recorded+"  data/"+name+"\n"), 0o600))
+		})
+	}}
+	// Omit tag manifests so only the comparison with the packing digest
+	// can catch the changed entry.
+	opts := bagit.CreateOptions{Algorithms: []string{"sha256"}, TagAlgorithms: []string{}}
+	err := bagit.Create(ctx, fstest.MapFS{name: {Data: data}}, filepath.Join(dir, "bag"), opts)
+	assert.ErrorIs(t, err, bagit.ErrInvalidBag)
+	mismatch, ok := errors.AsType[*bagit.ChecksumError](err)
+	assert.Assert(t, ok)
+	assert.DeepEqual(t, mismatch, &bagit.ChecksumError{
+		Manifest: manifest, Algorithm: "sha256", Path: "data/" + name, Expected: recorded, Actual: packed,
+	})
+	assertPaths(t, os.DirFS(dir))
+}
+
+type observedContext struct {
+	context.Context
+	check func()
+}
+
+func (c observedContext) Err() error {
+	c.check()
+	return c.Context.Err()
 }
 
 func TestCreateLegacyPathWithTrailingSpace(t *testing.T) {

@@ -13,7 +13,9 @@ import (
 )
 
 // CreateInPlace converts a caller-controlled directory to a bag. It moves the
-// existing entries into data without copying payload bytes. Supply TagFiles
+// existing entries into data without copying payload bytes and hashes each
+// file once by default. Set opts.VerifyPayload to reread and verify the
+// payload before moving the finished bag into place. Supply TagFiles
 // from a separate source because CreateInPlace reads them after the move.
 // On failure it tries to restore the original directory. Keep the directory
 // private during conversion. If recovery fails or the process is interrupted,

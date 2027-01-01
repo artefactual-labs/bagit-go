@@ -38,12 +38,17 @@
 // resolve outside data/. Use [Bag.ExtractPayload] for a verified copy or
 // [Bag.Extract] to copy the entire bag, including unlisted tag files.
 //
-// [Create] builds and verifies a new bag from a payload filesystem. Both
+// [Create] builds a new bag from a payload filesystem. Both
 // creation and extraction require a new destination with an existing parent.
 // Use a sibling directory to keep the output separate from the source.
 // Keep it private until the operation succeeds. An interruption can leave
 // an incomplete directory. [CreateInPlace] moves an existing directory's
 // contents into data/ without copying the payload.
+//
+// Both creators hash the payload once by default. They check completeness,
+// compare the written manifests with those hashes, and verify listed tag
+// checksums. Set VerifyPayload in [CreateOptions] to read the staged payload
+// again and verify its contents before the bag is published.
 //
 // To update a bag, call [Bag.SnapshotForUpdate] before editing a private
 // working copy. Pass the complete set of [Changes] to [UpdateBaseline.Update].
