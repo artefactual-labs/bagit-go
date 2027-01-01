@@ -14,7 +14,7 @@ import (
 	"unicode/utf8"
 )
 
-// CreateOptions controls the declaration, checksums, and tag files of a new bag.
+// CreateOptions controls how [Create] and [CreateInPlace] build and check a bag.
 type CreateOptions struct {
 	// Version defaults to BagIt 1.0. BagIt 0.97 is also supported.
 	Version string
@@ -35,6 +35,12 @@ type CreateOptions struct {
 	// Keep this source stable and separate from any directory being packed
 	// with [CreateInPlace].
 	TagFiles fs.FS
+	// VerifyPayload rereads the staged payload and verifies its checksums
+	// before publishing the bag. By default, creation checks the manifests
+	// against the checksums computed while packing. Only a second read can
+	// detect a same-size change to a file after it was hashed.
+	// Both modes check completeness and verify all listed tag checksums.
+	VerifyPayload bool
 }
 
 type creationPlan struct {
@@ -43,11 +49,14 @@ type creationPlan struct {
 	tagAlgorithms     []string
 	metadata          []MetadataField
 	tagFiles          fs.FS
+	verifyPayload     bool
 }
 
-// Create packs a source filesystem into a new bag at destination. It verifies
-// a working copy beside the destination before moving the result there. Keep
-// destination private until Create succeeds. An existing path is never replaced.
+// Create packs a source filesystem into a new bag at destination. It computes
+// checksums while copying and checks the working copy before moving it into
+// place. Set opts.VerifyPayload to reread the copied files and verify their
+// contents. Keep destination private until Create succeeds. An existing path
+// is never replaced.
 // Prefer a destination outside the source tree. If creation inside the source
 // is interrupted, inspect and move aside any leftover .bagit-create-* working
 // directory before retrying or its contents may become payload.
@@ -173,6 +182,7 @@ func prepareCreation(opts CreateOptions) (creationPlan, error) {
 		tagAlgorithms:     tagAlgorithms,
 		metadata:          opts.Metadata,
 		tagFiles:          opts.TagFiles,
+		verifyPayload:     opts.VerifyPayload,
 	}
 	if _, err := plan.format.encodeMetadata(plan.metadata, PayloadOxum{}); err != nil {
 		return creationPlan{}, err
@@ -297,7 +307,14 @@ func (plan creationPlan) writeAndVerify(ctx context.Context, root *os.Root, payl
 		}
 	}
 	bag := &Bag{fsys: root.FS(), opts: OpenOptions{PathEscaping: format.pathEscaping}}
-	return bag.Verify(ctx)
+	if plan.verifyPayload {
+		return bag.Verify(ctx)
+	}
+	result, err := bag.checkWithDigests(ctx, readForVerification, nil, payload)
+	if err != nil {
+		return err
+	}
+	return result.verifyChecksums(ctx, bag.fsys, 1, nil)
 }
 
 func (f bagFormat) encodeDeclaration() []byte {

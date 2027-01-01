@@ -261,6 +261,12 @@ type checkResult struct {
 }
 
 func (b *Bag) check(ctx context.Context, mode readMode, report *reportBuilder) (*checkResult, error) {
+	return b.checkWithDigests(ctx, mode, report, nil)
+}
+
+// Creation can check payload entries as they arrive using the digests it
+// just computed. Only tag files then need a checksum index for verification.
+func (b *Bag) checkWithDigests(ctx context.Context, mode readMode, report *reportBuilder, packed fileDigests) (*checkResult, error) {
 	reader, err := b.reader(ctx, mode)
 	if err != nil {
 		return nil, err
@@ -307,13 +313,13 @@ func (b *Bag) check(ctx context.Context, mode readMode, report *reportBuilder) (
 	perManifest := !reader.legacy()
 	var index map[string][]checksum
 	var covered map[string]struct{}
-	if mode != readForInspection {
+	if mode != readForInspection && packed == nil {
 		index = make(map[string][]checksum, len(files.exact))
 	} else if !perManifest {
 		covered = make(map[string]struct{}, len(files.exact))
 	}
 	check := manifestCheck{
-		resolve: files.match, index: index, report: report,
+		resolve: files.match, index: index, report: report, packed: packed,
 		seen: make(map[string]string, len(files.exact)), found: make(map[string]struct{}, len(files.exact)),
 	}
 	for _, name := range manifests {
@@ -339,6 +345,9 @@ func (b *Bag) check(ctx context.Context, mode readMode, report *reportBuilder) (
 		}
 	}
 	if len(tagManifests) != 0 {
+		if packed != nil {
+			index = make(map[string][]checksum)
+		}
 		if err := reader.checkTagManifests(ctx, tagManifests, manifests, index, report); err != nil {
 			return nil, err
 		}
@@ -400,6 +409,7 @@ func (r *bagReader) checkFetch(fetch []FetchEntry, files *payloadPaths, report *
 type manifestCheck struct {
 	resolve func(string) (string, error)
 	index   map[string][]checksum
+	packed  fileDigests
 	report  *reportBuilder
 	seen    map[string]string
 	found   map[string]struct{}
@@ -439,6 +449,13 @@ func (r *bagReader) resolveManifest(ctx context.Context, name string, check *man
 			return problem(name, 0, ErrAmbiguousPath, "multiple entries match %q", path)
 		}
 		check.found[path] = struct{}{}
+		if check.packed != nil {
+			// The writer used the source spelling. The destination filesystem
+			// may have normalized the name we resolved above.
+			if got := check.packed[entry.Path][manifest.Algorithm]; got != entry.Digest {
+				return &ChecksumError{Manifest: name, Algorithm: manifest.Algorithm, Path: entry.Path, Expected: entry.Digest, Actual: got}
+			}
+		}
 		if check.index != nil {
 			check.index[path] = append(check.index[path], checksum{manifest: name, hash: kind, digest: entry.Digest})
 		}
